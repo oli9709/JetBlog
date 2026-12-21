@@ -9,6 +9,98 @@ export type ProfileT = {
   stripe_customer_id?: string | null;
   subscription_id?: string | null;
   onboarding_completed?: boolean;
+  /** AI Visibility add-on. Read-only for users (DB trigger); set by admin/billing. */
+  aiv_addon?: AivAddonT;
+  /** Owner's private Telegram chat for AI Visibility reports. Set only via bot /start linking. */
+  telegram_owner_chat_id?: string | null;
+  aiv_demo_used_at?: string | null;
+};
+
+// ── AI Visibility (GEO) ─────────────────────────────────────────────────────
+
+export type AivAddonT = 'none' | 'standard' | 'agency';
+export type AivProviderT = 'openai' | 'gemini' | 'anthropic' | 'perplexity';
+export type AivLanguageT = 'uz' | 'ru' | 'en';
+
+export type AiCompetitorT = { name: string; aliases: string[] };
+
+export type AiBrandProfileT = {
+  id: string;
+  site_id: string;
+  brand_name: string;
+  aliases: string[];
+  competitors: AiCompetitorT[];
+  is_enabled: boolean;
+  report_day: number; // 0 = Sunday (UTC)
+  created_at: string;
+  updated_at: string;
+};
+
+export type AiPromptT = {
+  id: string;
+  site_id: string;
+  prompt: string;
+  language: AivLanguageT;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type AiVisibilityRunT = {
+  id: string;
+  site_id: string;
+  run_week: string;
+  source: 'cron' | 'manual' | 'demo';
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  providers: AivProviderT[];
+  samples: number;
+  prompt_ids: string[];
+  calls_total: number;
+  calls_done: number;
+  calls_failed: number;
+  cost_usd: number;
+  is_demo: boolean;
+  error?: string | null;
+  created_at: string;
+  started_at?: string | null;
+  completed_at?: string | null;
+  report_sent_at?: string | null;
+};
+
+export type AiCompetitorHitT = { name: string; rank: number | null };
+export type AiExtractedBusinessT = { name: string; url?: string | null };
+
+export type AiAnswerT = {
+  id: string;
+  run_id: string;
+  prompt_id: string;
+  provider: AivProviderT;
+  model: string | null;
+  sample_index: number;
+  answer_text: string | null;
+  cited_urls: string[];
+  brand_mentioned: boolean;
+  brand_rank: number | null;
+  competitor_hits: AiCompetitorHitT[];
+  extracted: { businesses: AiExtractedBusinessT[] } | null;
+  tokens_in: number;
+  tokens_out: number;
+  cost_usd: number;
+  latency_ms: number | null;
+  error: string | null;
+  created_at: string;
+};
+
+export type AiVisibilityScoreT = {
+  run_id: string;
+  site_id: string;
+  run_week: string;
+  is_demo: boolean;
+  provider: AivProviderT;
+  prompt_id: string;
+  answers: number;
+  mention_rate: number;
+  avg_rank: number | null;
+  competitor_share: Record<string, number>;
 };
 
 export type SubscriptionT = {

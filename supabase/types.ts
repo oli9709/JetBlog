@@ -12,18 +12,27 @@ export interface Database {
       profiles: {
         Row: {
           display_name: string | null
+          aiv_addon: "none" | "standard" | "agency"
+          aiv_demo_used_at: string | null
+          telegram_owner_chat_id: string | null
           id: string
           stripe_customer_id: string | null
           subscription_id: string | null
         }
         Insert: {
           display_name?: string | null
+          aiv_addon?: "none" | "standard" | "agency"
+          aiv_demo_used_at?: string | null
+          telegram_owner_chat_id?: string | null
           id: string
           stripe_customer_id?: string | null
           subscription_id?: string | null
         }
         Update: {
           display_name?: string | null
+          aiv_addon?: "none" | "standard" | "agency"
+          aiv_demo_used_at?: string | null
+          telegram_owner_chat_id?: string | null
           id?: string
           stripe_customer_id?: string | null
           subscription_id?: string | null
