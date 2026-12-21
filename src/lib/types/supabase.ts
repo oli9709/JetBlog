@@ -177,6 +177,7 @@ export type SiteT = {
   publish_time: string;
   is_active: boolean;
   telegram_chat_id?: string | null;
+  public_url?: string | null;
   indexnow_key?: string | null;
   default_language?: 'uz' | 'en' | 'ru';
   created_at: string;

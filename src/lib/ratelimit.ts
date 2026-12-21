@@ -37,6 +37,26 @@ export const rateLimiters = {
     limiter: Ratelimit.slidingWindow(10, '1 h'),
     prefix: 'jetblog:brand-scan',
   }),
+  aiv: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(60, '1 m'),
+    prefix: 'jetblog:aiv',
+  }),
+  aivSuggest: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, '1 h'),
+    prefix: 'jetblog:aiv-suggest',
+  }),
+  aivRunNow: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(5, '1 h'),
+    prefix: 'jetblog:aiv-run-now',
+  }),
+  aivTelegramLink: new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(10, '1 h'),
+    prefix: 'jetblog:aiv-telegram-link',
+  }),
   uploads: new Ratelimit({
     redis,
     limiter: Ratelimit.slidingWindow(20, '1 h'),
