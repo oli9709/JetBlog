@@ -571,5 +571,38 @@
       "sourceAiSuggested": "AI taklif",
       "gscTooltip": "GSC: {impressions} impressions · position {position}"
     }
+  },
+  "AiVisibility": {
+    "telegram": {
+      "title": "AI Visibility hisoboti — {brand}",
+      "mentionRate": "AI javoblarining {rate} qismida tilga olindi",
+      "delta": "oldingi tekshiruvga nisbatan {delta}",
+      "noPrevious": "Birinchi tekshiruv — hozircha taqqoslash yo‘q",
+      "providers": "Assistentlar bo‘yicha",
+      "topCompetitor": "Eng ko‘p tilga olingan raqobatchi: {name} ({rate})",
+      "topDomains": "Eng ko‘p iqtibos qilingan manbalar",
+      "noAnswers": "Bu tekshiruvda muvaffaqiyatli javob yo‘q.",
+      "demo": "Demo tekshiruv (cheklangan namuna).",
+      "sampled": "Natijalar namunaviy o‘lchov bo‘lib, haftadan haftaga o‘zgarishi mumkin.",
+      "open": "Panelni ochish",
+      "linked": "Tayyor! Haftalik AI Visibility hisobotlari shu chatga keladi.",
+      "linkInvalid": "Havola yaroqsiz yoki muddati o‘tgan. Paneldan yangisini yarating.",
+      "startHelp": "AI Visibility hisobotlarini ulash uchun JetBlog panelidagi havolani oching."
+    },
+    "errors": {
+      "unauthorized": "Iltimos, qaytadan kiring.",
+      "notFound": "Sayt topilmadi.",
+      "invalidBody": "Ba’zi maydonlar noto‘g‘ri.",
+      "disabled": "AI Visibility vaqtincha mavjud emas.",
+      "promptLimit": "Tarifingiz bo‘yicha so‘rovlar limitiga yetdingiz.",
+      "noBrand": "Avval brendni sozlang.",
+      "noPrompts": "Avval kamida bitta so‘rov qo‘shing.",
+      "notAllowed": "Buning uchun AI Visibility qo‘shimchasi kerak.",
+      "demoUsed": "Bepul demo tekshiruv allaqachon ishlatilgan.",
+      "alreadyRan": "Bugun bu sayt uchun tekshiruv allaqachon o‘tkazilgan.",
+      "costCap": "Oylik foydalanish limiti tugadi. Tekshiruvlar keyingi oy davom etadi.",
+      "telegramNotConfigured": "Telegram hisobotlari serverda sozlanmagan.",
+      "server": "Xatolik yuz berdi. Qaytadan urinib ko‘ring."
+    }
   }
 }

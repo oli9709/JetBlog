@@ -571,5 +571,38 @@
       "sourceAiSuggested": "AI suggested",
       "gscTooltip": "GSC: {impressions} impressions · position {position}"
     }
+  },
+  "AiVisibility": {
+    "telegram": {
+      "title": "AI Visibility report — {brand}",
+      "mentionRate": "Mentioned in {rate} of AI answers",
+      "delta": "{delta} vs previous check",
+      "noPrevious": "First check — no comparison yet",
+      "providers": "By assistant",
+      "topCompetitor": "Most mentioned competitor: {name} ({rate})",
+      "topDomains": "Most cited sources",
+      "noAnswers": "No successful answers in this check.",
+      "demo": "Demo check (limited sample).",
+      "sampled": "Results are a sampled measurement and can vary week to week.",
+      "open": "Open dashboard",
+      "linked": "Done! Weekly AI Visibility reports will arrive in this chat.",
+      "linkInvalid": "This link is invalid or has expired. Create a new one in the dashboard.",
+      "startHelp": "Open the link from your JetBlog dashboard to connect AI Visibility reports."
+    },
+    "errors": {
+      "unauthorized": "Please sign in again.",
+      "notFound": "Site not found.",
+      "invalidBody": "Some fields are invalid.",
+      "disabled": "AI Visibility is temporarily unavailable.",
+      "promptLimit": "You have reached the prompt limit for your plan.",
+      "noBrand": "Set up your brand first.",
+      "noPrompts": "Add at least one prompt first.",
+      "notAllowed": "This requires the AI Visibility add-on.",
+      "demoUsed": "The free demo check has already been used.",
+      "alreadyRan": "A check already ran for this site today.",
+      "costCap": "Monthly usage limit reached. Checks resume next month.",
+      "telegramNotConfigured": "Telegram reports are not configured on the server.",
+      "server": "Something went wrong. Please try again."
+    }
   }
 }
