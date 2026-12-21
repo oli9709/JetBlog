@@ -1,12 +1,11 @@
-jest.mock('dns/promises', () => ({
-  lookup: jest.fn(async (host: string) => {
-    if (host === 'internal.example.com') return [{ address: '10.0.0.5', family: 4 }];
-    if (host === 'mixed.example.com') return [{ address: '93.184.216.34', family: 4 }, { address: '::1', family: 6 }];
-    return [{ address: '93.184.216.34', family: 4 }];
-  }),
-}));
-
+import { describe, it, expect } from '@jest/globals';
 import { assertPublicUrl, UnsafeUrlError } from '../safe-fetch';
+
+const resolve = async (host: string) => {
+  if (host === 'internal.example.com') return [{ address: '10.0.0.5' }];
+  if (host === 'mixed.example.com') return [{ address: '93.184.216.34' }, { address: '::1' }];
+  return [{ address: '93.184.216.34' }];
+};
 
 describe('assertPublicUrl', () => {
   it.each([
@@ -18,9 +17,14 @@ describe('assertPublicUrl', () => {
     'https://user:pass@example.com/',
     'https://example.com:8443/',
     'http://printer.local/',
+    'https://internal.example.com/',
+    'https://mixed.example.com/',
     'not a url',
   ])('rejects %s', async (url) => {
-    await expect(assertPublicUrl(url)).rejects.toBeInstanceOf(UnsafeUrlError);
+    await expect(assertPublicUrl(url, resolve)).rejects.toBeInstanceOf(UnsafeUrlError);
   });
-  // TODO: DNS-resolution cases (private A/AAAA records) need a working dns/promises mock.
+
+  it('accepts a public https url', async () => {
+    await expect(assertPublicUrl('https://smiledent.uz/about', resolve)).resolves.toBeInstanceOf(URL);
+  });
 });

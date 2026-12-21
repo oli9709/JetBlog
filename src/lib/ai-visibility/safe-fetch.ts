@@ -47,7 +47,11 @@ export function isPrivateIp(ip: string): boolean {
   return true; // not an IP → treat as unsafe here
 }
 
-export async function assertPublicUrl(raw: string): Promise<URL> {
+export type Resolver = (host: string) => Promise<Array<{ address: string }>>;
+
+const defaultResolver: Resolver = (host) => lookup(host, { all: true, verbatim: true });
+
+export async function assertPublicUrl(raw: string, resolve: Resolver = defaultResolver): Promise<URL> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -62,7 +66,7 @@ export async function assertPublicUrl(raw: string): Promise<URL> {
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local')) {
     throw new UnsafeUrlError('host not allowed');
   }
-  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true, verbatim: true });
+  const addrs = isIP(host) ? [{ address: host }] : await resolve(host);
   if (addrs.length === 0 || addrs.some((a) => isPrivateIp(a.address))) {
     throw new UnsafeUrlError('address not allowed');
   }

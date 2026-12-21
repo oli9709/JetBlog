@@ -1,3 +1,4 @@
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { processPromptJob } from '../worker';
 import type { AIVisibilityProvider, ProviderName } from '../types';

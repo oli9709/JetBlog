@@ -1,3 +1,4 @@
+import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import {
   ADDON_LIMITS,
   enabledProviderNames,

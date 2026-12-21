@@ -1,6 +1,7 @@
 /**
  * Route-level limit checks with Supabase, rate limiting and the queue mocked.
  */
+import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import { NextRequest } from 'next/server';
 
 const enqueuePromptJobs = jest.fn(async (_r: string, ids: string[]) => ids.length);
@@ -50,7 +51,7 @@ const supabase = {
 };
 
 jest.mock('@/lib/ai-visibility/api', () => {
-  const actual = jest.requireActual('@/lib/ai-visibility/api');
+  const actual = jest.requireActual('@/lib/ai-visibility/api') as Record<string, unknown>;
   return {
     ...actual,
     getAuthedUser: async () => (state.user ? { supabase, user: state.user } : null),
