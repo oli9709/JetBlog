@@ -44,39 +44,42 @@ export function tokenize(s: string): string[] {
 
 /**
  * Grammatical suffixes (already normalised: no apostrophes, Latin script).
- * Uzbek: plural, possessive, case, a few derivational / particles.
- * Russian (transliterated): common noun case endings.
+ * Uzbek suffixes may chain (agglutination: "klinika+miz+ni"); a Russian case
+ * ending is a single ending on its own ("Денте", "Дентом"). Not mixing the two
+ * keeps "Dentalia" (a+li+a) from matching "Dent".
  */
-const SUFFIXES: readonly string[] = [
-  // Uzbek
+const UZ_SUFFIXES = new Set([
   'lar', 'im', 'm', 'ing', 'ng', 'i', 'si', 'imiz', 'miz', 'ingiz', 'ngiz', 'lari',
   'ni', 'ning', 'ga', 'ka', 'qa', 'da', 'ta', 'dan', 'tan', 'dagi', 'tagi', 'gacha',
   'cha', 'day', 'dek', 'niki', 'gi', 'ki', 'mi', 'chi', 'u', 'yu', 'lik', 'li', 'dir',
-  // Russian (transliterated)
-  'a', 'e', 'y', 'om', 'em', 'oy', 'ey', 'ov', 'ev', 'am', 'ami', 'ax', 'ya', 'yom', 'ye',
-];
+]);
+const RU_ENDINGS = new Set([
+  'a', 'e', 'i', 'u', 'y', 'om', 'em', 'oy', 'ey', 'ov', 'ev', 'am', 'ami', 'ax', 'ya', 'yu', 'yom', 'ye',
+]);
 
-const SUFFIX_SET = new Set(SUFFIXES);
 const MAX_SUFFIX_CHAIN = 3;
 /** Shorter alias tokens only match exactly (avoids "ok" + "a" style noise). */
 const MIN_STEM_FOR_SUFFIX = 3;
 
-/** True when `rest` is a concatenation of 1..MAX_SUFFIX_CHAIN known suffixes. */
-export function isSuffixChain(rest: string, depth = 0): boolean {
+function isUzChain(rest: string, depth: number): boolean {
   if (rest === '') return depth > 0;
   if (depth >= MAX_SUFFIX_CHAIN) return false;
   for (let len = Math.min(5, rest.length); len >= 1; len--) {
-    const head = rest.slice(0, len);
-    if (SUFFIX_SET.has(head) && isSuffixChain(rest.slice(len), depth + 1)) return true;
+    if (UZ_SUFFIXES.has(rest.slice(0, len)) && isUzChain(rest.slice(len), depth + 1)) return true;
   }
   return false;
+}
+
+/** True when `rest` is 1..3 chained Uzbek suffixes, or exactly one Russian ending. */
+export function isSuffixChain(rest: string): boolean {
+  if (!rest) return false;
+  return RU_ENDINGS.has(rest) || isUzChain(rest, 0);
 }
 
 function tokenMatches(textTok: string, aliasTok: string, allowSuffix: boolean): boolean {
   if (textTok === aliasTok) return true;
   if (!allowSuffix || aliasTok.length < MIN_STEM_FOR_SUFFIX) return false;
   if (!textTok.startsWith(aliasTok)) return false;
-  // Uzbek buffer consonant: stems ending in a vowel take "s"i/"n"ing etc. handled by suffix list.
   return isSuffixChain(textTok.slice(aliasTok.length));
 }
 
