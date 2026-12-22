@@ -13,7 +13,9 @@ export const SupabaseProfileUpdate = async ({
   display_name
 }: ProfileUpdatePropsI): Promise<PostgrestSingleResponse<null>> => {
   const client = await supabase();
-  const res = await client.from('profiles').upsert({ id, display_name });
+  // update, not upsert: the row is created by handle_new_user, and RLS has no
+  // INSERT policy on profiles, so an upsert is rejected.
+  const res = await client.from('profiles').update({ display_name }).eq('id', id);
 
   return res;
 };
