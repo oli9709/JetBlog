@@ -37,12 +37,18 @@ export function isPrivateIp(ip: string): boolean {
     const s = ip.toLowerCase();
     const mapped = s.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
     if (mapped) return isPrivateIp(mapped[1]);
-    if (s === '::' || s === '::1') return true;
-    if (/^f[cd]/.test(s)) return true; // fc00::/7 unique local
-    if (/^fe[89ab]/.test(s)) return true; // fe80::/10 link local
-    if (/^ff/.test(s)) return true; // multicast
-    if (s.startsWith('64:ff9b:') || s.startsWith('2001:db8') || s.startsWith('100::')) return true;
-    return false;
+    // URL normalises ::ffff:10.0.0.1 to its hex form, ::ffff:a00:1
+    const hex = s.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+    if (hex) {
+      const hi = parseInt(hex[1], 16);
+      const lo = parseInt(hex[2], 16);
+      return isPrivateIp([hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
+    }
+    // Allow global unicast (2000::/3) only: this drops loopback, unique local,
+    // link local, multicast, NAT64 and IPv4-compatible addresses.
+    if (!/^[23][0-9a-f]{3}:/.test(s)) return true;
+    // Documentation, Teredo and 6to4 (the last two can embed a private IPv4)
+    return /^2001:0?db8:/.test(s) || /^2001:(0{1,4})?:/.test(s) || s.startsWith('2002:');
   }
   return true; // not an IP → treat as unsafe here
 }

@@ -6,6 +6,7 @@ import { Type } from '@google/genai';
 import { SupabaseServerClient } from '@/lib/API/Services/init/supabase';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
+import { safeFetchText, UnsafeUrlError } from '@/lib/ai-visibility/safe-fetch';
 import { getGeminiClient, isGeminiConfigured } from '@/lib/API/Services/init/gemini';
 
 const Body = z.object({
@@ -22,30 +23,10 @@ interface ScanResult {
   never_use: string[];
 }
 
-// Xavfli localhost / private IP'lar
-function isDangerousHost(hostname: string): boolean {
-  const h = hostname.toLowerCase();
-  if (h === 'localhost' || h === '0.0.0.0' || h === '::1') return true;
-  if (h.startsWith('127.')) return true;
-  if (h.startsWith('10.')) return true;
-  if (h.startsWith('192.168.')) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
-  if (h.startsWith('169.254.')) return true;
-  return false;
-}
-
 async function fetchAndParse(url: string) {
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: {
-      'User-Agent': 'JetBlogBot/1.0 (+https://jetblog.app)',
-      Accept: 'text/html,application/xhtml+xml',
-    },
-    signal: AbortSignal.timeout(15_000),
-    redirect: 'follow',
-  });
-  if (!res.ok) throw new Error(`Site returned ${res.status}`);
-  const html = await res.text();
+  // SSRF himoyasi: DNS natijasi va har bir redirect tekshiriladi, hajm va vaqt cheklangan
+  const { status, text: html } = await safeFetchText(url);
+  if (status < 200 || status >= 300) throw new Error(`Site returned ${status}`);
   const $ = cheerio.load(html);
 
   const title =
@@ -266,9 +247,6 @@ export async function POST(req: NextRequest) {
       if (!/^https?:$/.test(parsedUrl.protocol)) {
         return NextResponse.json({ error: 'Only http/https URLs are allowed' }, { status: 400 });
       }
-      if (isDangerousHost(parsedUrl.hostname)) {
-        return NextResponse.json({ error: 'Private / local URLs are not allowed' }, { status: 400 });
-      }
 
       if (!isGeminiConfigured()) {
         return NextResponse.json({ error: 'AI is not configured on the server' }, { status: 503 });
@@ -281,6 +259,10 @@ export async function POST(req: NextRequest) {
       try {
         extracted = await fetchAndParse(parsedUrl.toString());
       } catch (err: any) {
+        if (err instanceof UnsafeUrlError) {
+          console.warn('[brand-scan] url rejected', { url: parsedUrl.origin, reason: err.message });
+          return NextResponse.json({ error: 'Private / local URLs are not allowed' }, { status: 400 });
+        }
         console.error('[brand-scan] fetch failed', { url: parsedUrl.origin, message: err?.message });
         return NextResponse.json(
           { error: `Couldn't reach the site (${err?.message ?? 'unknown'})` },
