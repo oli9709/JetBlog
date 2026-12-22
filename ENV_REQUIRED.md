@@ -67,6 +67,17 @@ Values are never stored here — names only.
 | Variable | What breaks without it |
 |---|---|
 | `CRON_SECRET` | `/api/cron` dispatcher and `/api/cron/site` worker reject ALL requests (401) — autopilot completely disabled |
+| `AIV_ENABLED` | Must be `true`, otherwise the AI Visibility dispatcher does nothing |
+
+### Schedules
+
+| Route | When | Where it is configured |
+|---|---|---|
+| `/api/cron/ai-visibility` | daily, 05:15 UTC | `vercel.json`. Vercel sends `GET` with `Authorization: Bearer <CRON_SECRET>` when `CRON_SECRET` is set in the project |
+| `/api/cron` (autopilot) | hourly | **Not in this repo.** External scheduler (QStash schedule or similar). The pg_cron job `autopilot-dispatcher-hourly` is only a `SELECT 1` placeholder |
+| `/api/cron/gsc-sync` | Monday, 05:00 UTC | **Not in this repo.** QStash schedule, see `docs/GSC_AUTO_SYNC.md` |
+
+`/api/cron` and `/api/cron/gsc-sync` are left out of `vercel.json` on purpose: adding them would trigger them twice if the external schedule is active.
 
 ---
 
