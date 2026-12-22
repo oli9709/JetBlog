@@ -1,6 +1,7 @@
 import 'server-only';
 import { SiteAdapter, ArticlePayload, PublishResult, VerifyResult } from './base';
 import { decryptText } from '@/lib/utils/encryption';
+import { safeRequest } from '@/lib/safe-request';
 
 export class WordPressAdapter implements SiteAdapter {
   private readonly baseUrl: string;
@@ -21,31 +22,31 @@ export class WordPressAdapter implements SiteAdapter {
     const ids: number[] = [];
     for (const name of names) {
       try {
-        const searchRes = await fetch(
+        const searchRes = await safeRequest(
           `${this.baseUrl}/wp-json/wp/v2/tags?search=${encodeURIComponent(name)}&per_page=1`,
           {
             headers: { Authorization: this.authHeader },
-            signal: AbortSignal.timeout(8000),
+            timeoutMs: 8000,
           }
         );
         if (searchRes.ok) {
-          const found = (await searchRes.json()) as Array<{ id: number; name: string }>;
+          const found = JSON.parse(searchRes.text) as Array<{ id: number; name: string }>;
           const exact = found.find((t) => t.name.toLowerCase() === name.toLowerCase());
           if (exact) { ids.push(exact.id); continue; }
         }
 
         // Yangi tag yaratish
-        const createRes = await fetch(`${this.baseUrl}/wp-json/wp/v2/tags`, {
+        const createRes = await safeRequest(`${this.baseUrl}/wp-json/wp/v2/tags`, {
           method: 'POST',
           headers: {
             Authorization: this.authHeader,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ name }),
-          signal: AbortSignal.timeout(8000),
+          timeoutMs: 8000,
         });
         if (createRes.ok) {
-          const created = (await createRes.json()) as { id: number };
+          const created = JSON.parse(createRes.text) as { id: number };
           ids.push(created.id);
         }
       } catch (err) {
@@ -70,10 +71,10 @@ export class WordPressAdapter implements SiteAdapter {
 
   async verify(): Promise<VerifyResult> {
     try {
-      const res = await fetch(`${this.baseUrl}/wp-json/wp/v2/posts?per_page=1`, {
+      const res = await safeRequest(`${this.baseUrl}/wp-json/wp/v2/posts?per_page=1`, {
         method: 'GET',
         headers: { Authorization: this.authHeader },
-        signal: AbortSignal.timeout(8000),
+        timeoutMs: 8000,
       });
 
       if (res.ok) return { ok: true };
@@ -89,24 +90,24 @@ export class WordPressAdapter implements SiteAdapter {
     // 1. Featured image yuklash (timeout bilan)
     if (article.featuredImageUrl) {
       try {
-        const imgRes = await fetch(article.featuredImageUrl, {
-          signal: AbortSignal.timeout(15000),
+        const imgRes = await safeRequest(article.featuredImageUrl, {
+          timeoutMs: 15000,
+          maxBytes: 20_000_000,
         });
-        if (imgRes.ok) {
-          const buffer = await imgRes.arrayBuffer();
+        if (imgRes.ok && !imgRes.truncated) {
           const filename = `jetblog-${Date.now()}.jpg`;
-          const uploadRes = await fetch(`${this.baseUrl}/wp-json/wp/v2/media`, {
+          const uploadRes = await safeRequest(`${this.baseUrl}/wp-json/wp/v2/media`, {
             method: 'POST',
             headers: {
               Authorization: this.authHeader,
               'Content-Disposition': `attachment; filename="${filename}"`,
               'Content-Type': 'image/jpeg',
             },
-            body: buffer,
-            signal: AbortSignal.timeout(15000),
+            body: imgRes.body,
+            timeoutMs: 15000,
           });
           if (uploadRes.ok) {
-            const media = (await uploadRes.json()) as { id: number };
+            const media = JSON.parse(uploadRes.text) as { id: number };
             featuredMediaId = media.id;
           }
         }
@@ -149,7 +150,7 @@ export class WordPressAdapter implements SiteAdapter {
     if (Object.keys(seoMeta).length) postBody.meta = seoMeta;
 
     // 6. Post yaratish
-    const res = await fetch(`${this.baseUrl}/wp-json/wp/v2/posts`, {
+    const res = await safeRequest(`${this.baseUrl}/wp-json/wp/v2/posts`, {
       method: 'POST',
       headers: {
         Authorization: this.authHeader,
@@ -157,15 +158,17 @@ export class WordPressAdapter implements SiteAdapter {
         'User-Agent': 'JetBlog/1.0',
       },
       body: JSON.stringify(postBody),
-      signal: AbortSignal.timeout(15000),
+      timeoutMs: 15000,
+      // Javobda maqola to'liq qaytadi — kesilgan JSON nashrni xato deb ko'rsatardi
+      maxBytes: 20_000_000,
     });
 
     if (!res.ok) {
-      const text = await res.text();
+      const text = res.text;
       throw new Error(`WP publish failed ${res.status}: ${text.slice(0, 200)}`);
     }
 
-    const post = (await res.json()) as { id: number; link: string };
+    const post = JSON.parse(res.text) as { id: number; link: string };
     return { postId: String(post.id), url: post.link };
   }
 }

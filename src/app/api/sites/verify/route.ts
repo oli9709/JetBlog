@@ -329,9 +329,9 @@ export async function POST(request: NextRequest) {
           const wpApiUrl = rawUrl + '/wp-json/wp/v2/posts?per_page=1';
           const credentials = Buffer.from(`${wp_username}:${wp_password}`).toString('base64');
 
-          const res = await fetch(wpApiUrl, {
+          const res = await safeRequest(wpApiUrl, {
             headers: { Authorization: `Basic ${credentials}` },
-            signal: AbortSignal.timeout(15_000),
+            timeoutMs: 15_000,
           });
 
           if (res.status === 401 || res.status === 403) {
@@ -373,13 +373,13 @@ export async function POST(request: NextRequest) {
           const ghostJwt = buildGhostJwt(keyId, keySecret);
 
           const ghostApiUrl = apiUrl + '/ghost/api/admin/posts/?limit=1';
-          const res = await fetch(ghostApiUrl, {
+          const res = await safeRequest(ghostApiUrl, {
             headers: {
               Authorization: `Ghost ${ghostJwt}`,
               'Content-Type': 'application/json',
               'Accept-Version': 'v5.0',
             },
-            signal: AbortSignal.timeout(15_000),
+            timeoutMs: 15_000,
           });
 
           if (res.status === 401 || res.status === 403) {

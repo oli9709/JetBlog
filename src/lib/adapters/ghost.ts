@@ -1,6 +1,7 @@
 import 'server-only';
 import { SiteAdapter, ArticlePayload, PublishResult, VerifyResult } from './base';
 import jwt from 'jsonwebtoken';
+import { safeRequest } from '@/lib/safe-request';
 
 export class GhostAdapter implements SiteAdapter {
   private readonly apiUrl: string;
@@ -34,14 +35,14 @@ export class GhostAdapter implements SiteAdapter {
 
   async verify(): Promise<VerifyResult> {
     try {
-      const res = await fetch(`${this.apiUrl}/ghost/api/admin/posts/?limit=1`, {
+      const res = await safeRequest(`${this.apiUrl}/ghost/api/admin/posts/?limit=1`, {
         method: 'GET',
         headers: this.headers,
-        signal: AbortSignal.timeout(8000),
+        timeoutMs: 8000,
       });
 
       if (res.ok) return { ok: true };
-      const body = await res.text();
+      const body = res.text;
       return { ok: false, error: `Ghost API ${res.status}: ${body.slice(0, 200)}` };
     } catch (err: unknown) {
       return { ok: false, error: err instanceof Error ? err.message : 'Ulanib bo\'lmadi' };
@@ -67,19 +68,21 @@ export class GhostAdapter implements SiteAdapter {
 
     // ?source=html — Ghost ga HTML sifatida qabul qilishni buyuradi,
     // aks holda mobilizer content ni tashlashi mumkin
-    const res = await fetch(`${this.apiUrl}/ghost/api/admin/posts/?source=html`, {
+    const res = await safeRequest(`${this.apiUrl}/ghost/api/admin/posts/?source=html`, {
       method: 'POST',
       headers: this.headers,
       body: JSON.stringify(postBody),
-      signal: AbortSignal.timeout(15000),
+      timeoutMs: 15000,
+      // Javobda maqola to'liq qaytadi — kesilgan JSON nashrni xato deb ko'rsatardi
+      maxBytes: 20_000_000,
     });
 
     if (!res.ok) {
-      const text = await res.text();
+      const text = res.text;
       throw new Error(`Ghost publish failed ${res.status}: ${text.slice(0, 200)}`);
     }
 
-    const data = await res.json() as { posts: Array<{ id: string; url: string }> };
+    const data = JSON.parse(res.text) as { posts: Array<{ id: string; url: string }> };
     const post = data.posts[0];
     return { postId: post.id, url: post.url };
   }

@@ -1,5 +1,6 @@
 import 'server-only';
 import { normalizeWordPressUrl } from './verify';
+import { safeRequest } from '@/lib/safe-request';
 
 interface WordPressPublishPropsI {
   url: string;
@@ -52,26 +53,26 @@ export const PublishToWordPress = async ({
     // 1. Agar rasm berilgan bo'lsa, uni avval WordPress media kutubxonasiga yuklaymiz
     if (featuredImageUrl) {
       try {
-        const imageRes = await fetch(featuredImageUrl);
-        if (imageRes.ok) {
-          const imageBuffer = await imageRes.arrayBuffer();
+        const imageRes = await safeRequest(featuredImageUrl, { timeoutMs: 15_000, maxBytes: 20_000_000 });
+        if (imageRes.ok && !imageRes.truncated) {
           const filename = `jetblog-featured-${Date.now()}.jpg`;
 
-          const uploadRes = await fetch(`${baseUrl}/wp-json/wp/v2/media`, {
+          const uploadRes = await safeRequest(`${baseUrl}/wp-json/wp/v2/media`, {
             method: 'POST',
             headers: {
               'Authorization': authHeader,
               'Content-Disposition': `attachment; filename="${filename}"`,
               'Content-Type': 'image/jpeg'
             },
-            body: imageBuffer
+            body: imageRes.body,
+            timeoutMs: 30_000
           });
 
           if (uploadRes.ok) {
-            const mediaData = await uploadRes.json();
+            const mediaData = JSON.parse(uploadRes.text);
             featuredMediaId = mediaData.id;
           } else {
-            console.error('WP media upload failed:', uploadRes.status, await uploadRes.text());
+            console.error('WP media upload failed:', uploadRes.status, uploadRes.text);
           }
         }
       } catch (mediaErr) {
@@ -103,18 +104,20 @@ export const PublishToWordPress = async ({
       postBody.date = new Date(scheduledFor).toISOString();
     }
 
-    const res = await fetch(postUrl, {
+    const res = await safeRequest(postUrl, {
       method: 'POST',
       headers: {
         'Authorization': authHeader,
         'Content-Type': 'application/json',
         'User-Agent': 'JetBlog.app API Client'
       },
-      body: JSON.stringify(postBody)
+      body: JSON.stringify(postBody),
+      timeoutMs: 30_000,
+      maxBytes: 20_000_000
     });
 
     if (!res.ok) {
-      const errorText = await res.text();
+      const errorText = res.text;
       console.error('WordPress post nashr etishda xatolik:', errorText);
       return {
         success: false,
@@ -122,7 +125,7 @@ export const PublishToWordPress = async ({
       };
     }
 
-    const postData = await res.json();
+    const postData = JSON.parse(res.text);
     return {
       success: true,
       wpPostId: postData.id,

@@ -6,22 +6,25 @@ import { isIP, type LookupFunction } from 'net';
 import { isPrivateIp, parsePublicUrl, UnsafeUrlError } from '@/lib/ai-visibility/safe-fetch';
 
 /**
- * SSRF-safe HTTP request for user-supplied webhook endpoints.
+ * SSRF-safe HTTP request for user-supplied URLs (webhooks, WordPress, Ghost,
+ * platform detection, article images).
  *
  * The address check runs inside the socket's own DNS lookup, so the address
  * that was checked is the one connected to (no DNS rebinding window). Every
- * redirect hop goes through the same check. Any port is allowed, because
+ * redirect hop goes through the same check, and Authorization is dropped when a
+ * redirect leaves the origin. Any port is allowed, because self-hosted sites and
  * webhook receivers often use a non-default one.
  */
 
 export interface SafeRequestOptions {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'HEAD' | 'POST';
   headers?: Record<string, string>;
-  body?: string;
+  body?: string | Uint8Array;
   /** Total time for all hops, including reading the response. */
   timeoutMs: number;
+  /** Default 3. With 0, a redirect is returned as the response. */
   maxRedirects?: number;
-  /** A longer response is cut off here. */
+  /** A longer response is cut off here and marked `truncated`. Default 1 MB. */
   maxBytes?: number;
 }
 
@@ -30,7 +33,10 @@ export interface SafeResponse {
   ok: boolean;
   status: number;
   statusText: string;
+  headers: http.IncomingHttpHeaders;
+  body: Buffer;
   text: string;
+  truncated: boolean;
 }
 
 type Deps = { lookup?: typeof dnsLookup; isBlocked?: (ip: string) => boolean };
@@ -48,7 +54,7 @@ export function createSafeRequest({ lookup = dnsLookup, isBlocked = isPrivateIp 
     });
   };
 
-  function once(url: URL, opts: SafeRequestOptions, signal: AbortSignal): Promise<SafeResponse & { location?: string }> {
+  function once(url: URL, opts: SafeRequestOptions, signal: AbortSignal): Promise<SafeResponse> {
     const maxBytes = opts.maxBytes ?? 1_000_000;
     // Sockets never call lookup for an IP literal, so check it here.
     const host = url.hostname.replace(/^\[|\]$/g, '');
@@ -76,27 +82,30 @@ export function createSafeRequest({ lookup = dnsLookup, isBlocked = isPrivateIp 
         (res) => {
           const chunks: Buffer[] = [];
           let size = 0;
-          const done = () => {
+          const done = (truncated: boolean) => {
+            const body = Buffer.concat(chunks);
             const status = res.statusCode ?? 0;
             resolve({
               url: url.toString(),
               ok: status >= 200 && status < 300,
               status,
               statusText: res.statusMessage ?? '',
-              text: Buffer.concat(chunks).toString('utf8'),
-              location: res.headers.location,
+              headers: res.headers,
+              body,
+              text: body.toString('utf8'),
+              truncated,
             });
           };
           res.on('data', (chunk: Buffer) => {
             const room = maxBytes - size;
             chunks.push(chunk.subarray(0, room));
             size += chunk.length;
-            if (size >= maxBytes) {
-              done();
+            if (size > maxBytes) {
+              done(true);
               res.destroy();
             }
           });
-          res.on('end', done);
+          res.on('end', () => done(false));
           res.on('error', fail);
         }
       );
@@ -109,18 +118,25 @@ export function createSafeRequest({ lookup = dnsLookup, isBlocked = isPrivateIp 
     const signal = AbortSignal.timeout(opts.timeoutMs);
     const maxRedirects = opts.maxRedirects ?? 3;
     let current = raw;
+    let headers = { ...opts.headers };
     for (let hop = 0; hop <= maxRedirects; hop++) {
       const url = parsePublicUrl(current, { anyPort: true });
-      const { location, ...res } = await once(url, opts, signal);
+      const res = await once(url, { ...opts, headers }, signal);
+      const location = res.headers.location;
       // 301/302/303 would turn a POST into a GET and drop the article, so for
       // POST only 307/308 are followed and the others are returned as failures.
-      const follow = (opts.method ?? 'GET') === 'GET' ? [301, 302, 303, 307, 308] : [307, 308];
-      if (!location || !follow.includes(res.status)) return res;
+      const follow = opts.method !== 'POST' ? [301, 302, 303, 307, 308] : [307, 308];
+      if (!location || maxRedirects === 0 || !follow.includes(res.status)) return res;
+      let next: URL;
       try {
-        current = new URL(location, url).toString();
+        next = new URL(location, url);
       } catch {
         throw new UnsafeUrlError('invalid redirect');
       }
+      if (next.origin !== url.origin) {
+        headers = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== 'authorization'));
+      }
+      current = next.toString();
     }
     throw new UnsafeUrlError('too many redirects');
   };

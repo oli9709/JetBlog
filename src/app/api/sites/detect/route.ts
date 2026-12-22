@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
+import { safeRequest, type SafeResponse } from '@/lib/safe-request';
 
 type DetectResult = {
   platform: 'wordpress' | 'ghost' | 'webflow' | 'unknown';
@@ -61,26 +62,31 @@ async function detectPlatform(baseUrl: string): Promise<DetectResult> {
   return { platform: 'webflow', confidence: webflowScore >= 2 ? 'high' : 'medium', hints };
 }
 
+function header(res: SafeResponse, name: string): string {
+  const v = res.headers[name];
+  return Array.isArray(v) ? v.join(', ') : v ?? '';
+}
+
 async function checkWordPress(baseUrl: string, hints: string[]): Promise<number> {
   let score = 0;
   try {
-    const res = await fetch(`${baseUrl}/wp-json/`, { method: 'GET', signal: AbortSignal.timeout(5000) });
+    const res = await safeRequest(`${baseUrl}/wp-json/`, { method: 'GET', timeoutMs: 5000 });
     if (res.ok) { score += 2; hints.push('WordPress REST API /wp-json/ topildi'); }
   } catch { /* ignore */ }
 
   try {
-    const res = await fetch(`${baseUrl}/wp-login.php`, { method: 'HEAD', signal: AbortSignal.timeout(5000), redirect: 'manual' });
+    const res = await safeRequest(`${baseUrl}/wp-login.php`, { method: 'HEAD', timeoutMs: 5000, maxRedirects: 0 });
     if (res.status < 500) { score += 1; hints.push('wp-login.php mavjud'); }
   } catch { /* ignore */ }
 
   try {
-    const res = await fetch(baseUrl, { signal: AbortSignal.timeout(5000) });
+    const res = await safeRequest(baseUrl, { timeoutMs: 5000 });
     if (res.ok) {
-      const html = await res.text();
+      const html = res.text;
       if (html.includes('/wp-content/') || html.includes('wp-includes')) {
         score += 1; hints.push('HTML da wp-content/wp-includes topildi');
       }
-      if ((res.headers.get('x-powered-by') ?? '').toLowerCase().includes('wordpress')) {
+      if (header(res, 'x-powered-by').toLowerCase().includes('wordpress')) {
         score += 1; hints.push('X-Powered-By: WordPress header topildi');
       }
     }
@@ -92,10 +98,10 @@ async function checkWordPress(baseUrl: string, hints: string[]): Promise<number>
 async function checkGhost(baseUrl: string, hints: string[]): Promise<number> {
   let score = 0;
   try {
-    const res = await fetch(`${baseUrl}/ghost/api/admin/site/`, {
+    const res = await safeRequest(`${baseUrl}/ghost/api/admin/site/`, {
       method: 'GET',
       headers: { 'Accept-Version': 'v5.0' },
-      signal: AbortSignal.timeout(5000),
+      timeoutMs: 5000,
     });
     if (res.status === 401 || res.status === 200) {
       score += 2; hints.push('Ghost Admin API /ghost/api/admin/ topildi');
@@ -103,13 +109,13 @@ async function checkGhost(baseUrl: string, hints: string[]): Promise<number> {
   } catch { /* ignore */ }
 
   try {
-    const res = await fetch(baseUrl, { signal: AbortSignal.timeout(5000) });
+    const res = await safeRequest(baseUrl, { timeoutMs: 5000 });
     if (res.ok) {
-      const html = await res.text();
+      const html = res.text;
       if (html.includes('ghost.io') || (html.includes('content/themes/') && html.includes('Ghost'))) {
         score += 1; hints.push('HTML da Ghost izlari topildi');
       }
-      const ghostHeaders = (res.headers.get('x-ghost-cache-status') ?? '') + (res.headers.get('x-cache-invalidate') ?? '');
+      const ghostHeaders = header(res, 'x-ghost-cache-status') + header(res, 'x-cache-invalidate');
       if (ghostHeaders) { score += 1; hints.push('Ghost cache headerlari topildi'); }
     }
   } catch { /* ignore */ }
@@ -120,13 +126,13 @@ async function checkGhost(baseUrl: string, hints: string[]): Promise<number> {
 async function checkWebflow(baseUrl: string, hints: string[]): Promise<number> {
   let score = 0;
   try {
-    const res = await fetch(baseUrl, { signal: AbortSignal.timeout(5000) });
+    const res = await safeRequest(baseUrl, { timeoutMs: 5000 });
     if (res.ok) {
-      const html = await res.text();
+      const html = res.text;
       if (html.includes('webflow.com') || html.includes('data-wf-page') || html.includes('data-wf-site')) {
         score += 2; hints.push('HTML da Webflow atributlari topildi');
       }
-      if ((res.headers.get('x-powered-by') ?? '').toLowerCase().includes('webflow')) {
+      if (header(res, 'x-powered-by').toLowerCase().includes('webflow')) {
         score += 1; hints.push('X-Powered-By: Webflow header topildi');
       }
     }

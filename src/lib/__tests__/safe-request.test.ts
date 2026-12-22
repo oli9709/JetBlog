@@ -87,6 +87,8 @@ describe('allowed targets', () => {
   it('cuts off a long response', async () => {
     const res = await reachable()(`http://h.example.com:${port}/big`, { ...post, maxBytes: 100 });
     expect(res.text).toHaveLength(100);
+    expect(res.truncated).toBe(true);
+    expect((await reachable()(`http://h.example.com:${port}/big`, { ...post, maxBytes: 5000 })).truncated).toBe(false);
   });
 
   it.each(['/hang', '/drip'])('%s: TimeoutError', async (path) => {
@@ -122,5 +124,20 @@ describe('redirects', () => {
     for (let i = 0; i < 5; i++) to = `/redirect/307?to=${encodeURIComponent(to)}`;
     await expect(reachable()(`http://h.example.com:${port}${to}`, post)).rejects.toThrow('too many redirects');
     expect(hits).toHaveLength(4);
+  });
+
+  it('drops Authorization when the redirect leaves the origin, keeps it otherwise', async () => {
+    const auth = { ...post, headers: { authorization: 'Basic x', 'X-Sig': 's' } };
+    await reachable()(via(307, `http://other.example.com:${port}/final`), auth);
+    expect(hits[1].headers.authorization).toBeUndefined();
+    expect(hits[1].headers['x-sig']).toBe('s');
+    await reachable()(via(307, '/final'), auth);
+    expect(hits[3].headers.authorization).toBe('Basic x');
+  });
+
+  it('maxRedirects 0 returns the redirect itself', async () => {
+    const res = await reachable()(via(302, '/final'), { method: 'HEAD', timeoutMs: 2000, maxRedirects: 0 });
+    expect(res.status).toBe(302);
+    expect(hits).toHaveLength(1);
   });
 });

@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/nextjs';
 import { createClient } from '@supabase/supabase-js';
 import { SiteT } from '@/lib/types/supabase';
 import { decryptText } from '@/lib/utils/encryption';
+import { safeRequest } from '@/lib/safe-request';
 
 const INDEXNOW_ENDPOINT = 'https://api.indexnow.org/indexnow';
 
@@ -23,7 +24,7 @@ async function uploadKeyFileToWordPress(
 ): Promise<boolean> {
   try {
     const filename = `${key}.txt`;
-    const res = await fetch(`${baseUrl}/wp-json/wp/v2/media`, {
+    const res = await safeRequest(`${baseUrl}/wp-json/wp/v2/media`, {
       method: 'POST',
       headers: {
         Authorization: authHeader,
@@ -31,7 +32,7 @@ async function uploadKeyFileToWordPress(
         'Content-Type': 'text/plain',
       },
       body: key,
-      signal: AbortSignal.timeout(10_000),
+      timeoutMs: 10_000,
     });
 
     if (res.ok) {
@@ -40,7 +41,7 @@ async function uploadKeyFileToWordPress(
     }
 
     // 422 = unprocessable (file type not allowed by WP) — umumiy holat
-    const text = await res.text().catch(() => '');
+    const text = res.text;
     console.warn(`[IndexNow] WP key file upload failed (${res.status}): ${text.slice(0, 120)}`);
     console.warn('[IndexNow] Key file upload to WP failed. User should manually upload the key file.');
     return false;
@@ -98,8 +99,8 @@ export async function submitIndexNow(
     const keyLocation = `${siteBase}/${key}.txt`;
 
     // Key fayl mavjudligini tekshirish
-    const keyFileCheck = await fetch(keyLocation, {
-      signal: AbortSignal.timeout(5_000),
+    const keyFileCheck = await safeRequest(keyLocation, {
+      timeoutMs: 5_000,
     }).catch(() => null);
 
     if (!keyFileCheck || !keyFileCheck.ok) {

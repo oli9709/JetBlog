@@ -1,6 +1,7 @@
 import 'server-only';
 import * as Sentry from '@sentry/nextjs';
 import { SiteT } from '@/lib/types/supabase';
+import { safeRequest } from '@/lib/safe-request';
 import { submitIndexNow } from './indexnow';
 import { submitGSCIndexing } from './gscIndexing';
 
@@ -16,10 +17,10 @@ async function warmSitemap(siteUrl: string): Promise<void> {
 
   for (const url of candidates) {
     try {
-      const res = await fetch(url, {
+      const res = await safeRequest(url, {
         method: 'GET',
         headers: { 'User-Agent': 'JetBlog-SitemapBot/1.0' },
-        signal: AbortSignal.timeout(8_000),
+        timeoutMs: 8_000,
       });
       if (res.ok) {
         console.log(`[Sitemap] Warmed: ${url} (${res.status})`);

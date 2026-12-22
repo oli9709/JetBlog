@@ -1,4 +1,5 @@
 import 'server-only';
+import { safeRequest } from '@/lib/safe-request';
 
 /**
  * WordPress sayt URL manzilini standart holatga keltirish (normalizatsiya)
@@ -54,14 +55,14 @@ export const VerifyWordPressConnection = async (
     // Basic Authentication header tayyorlash
     const authHeader = 'Basic ' + Buffer.from(`${username.trim()}:${cleanPassword}`).toString('base64');
 
-    const res = await fetch(apiUrl, {
+    const res = await safeRequest(apiUrl, {
       method: 'GET',
       headers: {
         'Authorization': authHeader,
         'Content-Type': 'application/json',
         'User-Agent': 'JetBlog.app API Client'
       },
-      cache: 'no-store'
+      timeoutMs: 15_000
     });
 
     if (!res.ok) {
@@ -83,7 +84,7 @@ export const VerifyWordPressConnection = async (
       };
     }
 
-    const userData = await res.json();
+    const userData = JSON.parse(res.text);
 
     // Foydalanuvchining roli maqola nashr etish uchun yetarli ekanini tekshirish (administrator, editor, author, contributor)
     const roles: string[] = userData.roles || [];
