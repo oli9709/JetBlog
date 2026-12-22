@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
-import { apiError, getAuthedUser, getOwnedSite, limitUser } from '@/lib/ai-visibility/api';
+import { apiError, getAuthedUser, getOwnedSite } from '@/lib/ai-visibility/api';
 import { limitsFor } from '@/lib/ai-visibility/config';
 
 const Uuid = z.string().uuid();
@@ -69,8 +69,6 @@ export async function POST(req: NextRequest) {
   return withRateLimit(req, rateLimiters.aiv, async () => {
     const auth = await getAuthedUser();
     if (!auth) return apiError('unauthorized', 401);
-    const limited = await limitUser(rateLimiters.aiv, auth.user.id);
-    if (limited) return limited;
 
     const parsed = PostBody.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return apiError('invalidBody', 400, { details: parsed.error.flatten() });

@@ -56,7 +56,6 @@ jest.mock('@/lib/ai-visibility/api', () => {
     ...actual,
     getAuthedUser: async () => (state.user ? { supabase, user: state.user } : null),
     getOwnedSite: async (siteId: string) => (state.ownedSite ? { id: siteId, user_id: state.user?.id, url: 'https://a.uz' } : null),
-    limitUser: async () => null,
   };
 });
 jest.mock('@/lib/API/Services/init/supabase', () => ({ SupabaseServerClient: async () => supabase }));

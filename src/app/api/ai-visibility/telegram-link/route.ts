@@ -2,7 +2,7 @@ import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
-import { apiError, getAuthedUser, limitUser } from '@/lib/ai-visibility/api';
+import { apiError, getAuthedUser } from '@/lib/ai-visibility/api';
 import { botUsername, createLinkToken, LINK_TOKEN_TTL_MINUTES } from '@/lib/ai-visibility/telegram';
 
 /**
@@ -14,8 +14,6 @@ export async function POST(req: NextRequest) {
   return withRateLimit(req, rateLimiters.aivTelegramLink, async () => {
     const auth = await getAuthedUser();
     if (!auth) return apiError('unauthorized', 401);
-    const limited = await limitUser(rateLimiters.aivTelegramLink, auth.user.id);
-    if (limited) return limited;
 
     const bot = botUsername();
     if (!bot || !process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_WEBHOOK_SECRET) {

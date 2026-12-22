@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
 import { isGeminiConfigured } from '@/lib/API/Services/init/gemini';
-import { apiError, getAuthedUser, getOwnedSite, limitUser, siteUrlOf } from '@/lib/ai-visibility/api';
+import { apiError, getAuthedUser, getOwnedSite, siteUrlOf } from '@/lib/ai-visibility/api';
 import { isAivEnabled } from '@/lib/ai-visibility/config';
 import { UnsafeUrlError } from '@/lib/ai-visibility/safe-fetch';
 import { scanSite, suggestPrompts } from '@/lib/ai-visibility/site-scan';
@@ -17,8 +17,6 @@ export async function POST(req: NextRequest) {
     const auth = await getAuthedUser();
     if (!auth) return apiError('unauthorized', 401);
     if (!isAivEnabled() || !isGeminiConfigured()) return apiError('disabled', 503);
-    const limited = await limitUser(rateLimiters.aivSuggest, auth.user.id);
-    if (limited) return limited;
 
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return apiError('invalidBody', 400);

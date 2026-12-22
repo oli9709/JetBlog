@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
-import { apiError, getAuthedUser, getOwnedSite, limitUser } from '@/lib/ai-visibility/api';
+import { apiError, getAuthedUser, getOwnedSite } from '@/lib/ai-visibility/api';
 import { hasPaidAddon, isAivEnabled, samplesPerCall, userMonthlyCostCapUsd } from '@/lib/ai-visibility/config';
 import { getEnabledProviders } from '@/lib/ai-visibility/providers';
 import { enqueuePromptJobs } from '@/lib/ai-visibility/queue';
@@ -29,8 +29,6 @@ export async function POST(req: NextRequest) {
     const auth = await getAuthedUser();
     if (!auth) return apiError('unauthorized', 401);
     if (!isAivEnabled()) return apiError('disabled', 503);
-    const limited = await limitUser(rateLimiters.aivRunNow, auth.user.id);
-    if (limited) return limited;
 
     const parsed = Body.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return apiError('invalidBody', 400);

@@ -1,10 +1,8 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
-import type { Ratelimit } from '@upstash/ratelimit';
 import { SupabaseServerClient } from '@/lib/API/Services/init/supabase';
 import { GetSiteById } from '@/lib/API/Database/sites/queries';
-import { checkRateLimit } from '@/lib/ratelimit';
 import type { SiteT } from '@/lib/types/supabase';
 
 /**
@@ -35,22 +33,6 @@ export async function getOwnedSite(siteId: string, userId: string): Promise<Site
     const res = await GetSiteById(siteId, userId);
     return res.data && res.data.user_id === userId ? res.data : null;
   } catch {
-    return null;
-  }
-}
-
-/** Per-user limiter (the IP-based withRateLimit wrapper runs first). */
-export async function limitUser(limiter: Ratelimit, userId: string): Promise<NextResponse | null> {
-  try {
-    const { success, retryAfter } = await checkRateLimit(limiter, `user:${userId}`);
-    if (success) return null;
-    return NextResponse.json(
-      { error: 'rateLimited', code: 'rateLimited', retryAfter },
-      { status: 429, headers: { 'Retry-After': String(retryAfter ?? 60) } }
-    );
-  } catch (err) {
-    // Fail open on limiter outage; DB constraints still cap run-now and prompt counts.
-    console.warn('[aiv] rate limiter unavailable:', err instanceof Error ? err.message : err);
     return null;
   }
 }
