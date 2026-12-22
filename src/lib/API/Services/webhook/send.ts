@@ -1,6 +1,8 @@
 import 'server-only';
 import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
+import { safeRequest } from '@/lib/safe-request';
+import { UnsafeUrlError } from '@/lib/ai-visibility/safe-fetch';
 
 interface SendWebhookParams {
   webhookId: string;
@@ -32,7 +34,7 @@ export async function sendWebhook({
       const body = JSON.stringify({ event, data: payload, timestamp: new Date().toISOString() });
       const signature = 'sha256=' + crypto.createHmac('sha256', secretKey).update(body).digest('hex');
 
-      const response = await fetch(endpointUrl, {
+      const response = await safeRequest(endpointUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -40,7 +42,7 @@ export async function sendWebhook({
           'X-JetBlog-Event': event
         },
         body,
-        signal: AbortSignal.timeout(10000)
+        timeoutMs: 10000
       });
 
       if (response.ok) {
@@ -61,6 +63,8 @@ export async function sendWebhook({
 
     } catch (error: any) {
       lastError = error?.message ?? 'Fetch failed';
+      // Ruxsat etilmagan manzil — qayta urinish foydasiz
+      if (error instanceof UnsafeUrlError) break;
     }
 
     // Oxirgi urinish emas — kuting (1s, 2s, ...)

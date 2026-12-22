@@ -57,7 +57,8 @@ export type Resolver = (host: string) => Promise<Array<{ address: string }>>;
 
 const defaultResolver: Resolver = (host) => lookup(host, { all: true, verbatim: true });
 
-export async function assertPublicUrl(raw: string, resolve: Resolver = defaultResolver): Promise<URL> {
+/** URL checks that need no DNS: scheme, credentials, port and local hostnames. */
+export function parsePublicUrl(raw: string, opts: { anyPort?: boolean } = {}): URL {
   let url: URL;
   try {
     url = new URL(raw);
@@ -66,12 +67,18 @@ export async function assertPublicUrl(raw: string, resolve: Resolver = defaultRe
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new UnsafeUrlError('protocol not allowed');
   if (url.username || url.password) throw new UnsafeUrlError('credentials in url not allowed');
-  if (url.port && url.port !== '80' && url.port !== '443') throw new UnsafeUrlError('port not allowed');
+  if (!opts.anyPort && url.port && url.port !== '80' && url.port !== '443') throw new UnsafeUrlError('port not allowed');
 
   const host = url.hostname.replace(/^\[|\]$/g, '');
   if (!host || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local')) {
     throw new UnsafeUrlError('host not allowed');
   }
+  return url;
+}
+
+export async function assertPublicUrl(raw: string, resolve: Resolver = defaultResolver): Promise<URL> {
+  const url = parsePublicUrl(raw);
+  const host = url.hostname.replace(/^\[|\]$/g, '');
   const addrs = isIP(host) ? [{ address: host }] : await resolve(host);
   if (addrs.length === 0 || addrs.some((a) => isPrivateIp(a.address))) {
     throw new UnsafeUrlError('address not allowed');

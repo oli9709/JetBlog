@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { encryptText } from '@/lib/utils/encryption';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
+import { safeRequest } from '@/lib/safe-request';
 import jwt from 'jsonwebtoken';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -187,17 +188,17 @@ export async function POST(request: NextRequest) {
             let httpStatus: number | null = null;
             let rawBody = '';
             try {
-              const res = await fetch(testUrl, {
+              const res = await safeRequest(testUrl, {
                 method: 'GET',
                 // 15s per attempt; cold-start hosts return fast 503, not a long hang
-                signal: AbortSignal.timeout(15_000),
+                timeoutMs: 15_000,
               });
               httpStatus = res.status;
 
               // Always read body so we can log it and check the status string
               // even if the HTTP status is non-2xx (e.g. mis-configured 503 that
               // still returns the correct JSON payload).
-              try { rawBody = await res.text(); } catch { rawBody = '(unreadable)'; }
+              rawBody = res.text;
 
               // Try to parse as JSON regardless of res.ok
               let data: Record<string, unknown> = {};
@@ -233,15 +234,16 @@ export async function POST(request: NextRequest) {
                 `[webhook/verify] attempt=${attempt} fetch threw ${errName}: ${errMsg}`
               );
 
-              // AbortError = timeout; retry once
-              if (attempt === 1 && errName === 'AbortError') {
+              // Timeout: retry once
+              const timedOut = errName === 'TimeoutError' || errName === 'AbortError';
+              if (attempt === 1 && timedOut) {
                 console.log('[webhook/verify] timeout on attempt 1, retrying…');
                 await new Promise(r => setTimeout(r, 2_000));
                 continue;
               }
 
               // Network error or second timeout
-              const isColdStart = errName === 'AbortError';
+              const isColdStart = timedOut;
               return {
                 ok: false,
                 errorCode: isColdStart ? 'webhook_cold_start' : 'webhook_not_found',

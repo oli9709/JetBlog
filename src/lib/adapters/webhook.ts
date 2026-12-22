@@ -1,5 +1,7 @@
 import 'server-only';
 import crypto from 'crypto';
+import { safeRequest } from '@/lib/safe-request';
+import { UnsafeUrlError } from '@/lib/ai-visibility/safe-fetch';
 import { SiteAdapter, ArticlePayload, PublishResult, VerifyResult } from './base';
 
 export class WebhookAdapter implements SiteAdapter {
@@ -20,7 +22,7 @@ export class WebhookAdapter implements SiteAdapter {
       const body = JSON.stringify({ event: 'ping', data: {}, timestamp: new Date().toISOString() });
       const signature = this.sign(body);
 
-      const res = await fetch(this.endpointUrl, {
+      const res = await safeRequest(this.endpointUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -28,7 +30,7 @@ export class WebhookAdapter implements SiteAdapter {
           'X-JetBlog-Event': 'ping',
         },
         body,
-        signal: AbortSignal.timeout(8000),
+        timeoutMs: 8000,
       });
 
       if (res.ok) return { ok: true };
@@ -65,7 +67,7 @@ export class WebhookAdapter implements SiteAdapter {
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        const res = await fetch(this.endpointUrl, {
+        const res = await safeRequest(this.endpointUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -73,7 +75,7 @@ export class WebhookAdapter implements SiteAdapter {
             'X-JetBlog-Event': 'article.published',
           },
           body,
-          signal: AbortSignal.timeout(perAttemptTimeoutMs),
+          timeoutMs: perAttemptTimeoutMs,
         });
 
         // 5xx (masalan Render "Service Starting" 503) — receiver uyg'onmoqda, qayta urinamiz
@@ -83,9 +85,8 @@ export class WebhookAdapter implements SiteAdapter {
 
         // 4xx — doimiy xato, qayta urinish foydasiz
         if (!res.ok) {
-          const text = await res.text();
           throw Object.assign(
-            new Error(`Webhook publish failed ${res.status}: ${text.slice(0, 200)}`),
+            new Error(`Webhook publish failed ${res.status}: ${res.text.slice(0, 200)}`),
             { permanent: true }
           );
         }
@@ -94,7 +95,7 @@ export class WebhookAdapter implements SiteAdapter {
         let postId = `webhook-${Date.now()}`;
         let url = this.endpointUrl;
         try {
-          const json = (await res.json()) as { postId?: string; url?: string };
+          const json = JSON.parse(res.text) as { postId?: string; url?: string };
           if (json.postId) postId = json.postId;
           if (json.url) url = json.url;
         } catch {
@@ -104,6 +105,8 @@ export class WebhookAdapter implements SiteAdapter {
       } catch (err: unknown) {
         // 4xx (permanent) — darhol tashlaymiz, retry yo'q
         if (err && typeof err === 'object' && 'permanent' in err) throw err;
+        // Ruxsat etilmagan manzil — qayta urinish foydasiz
+        if (err instanceof UnsafeUrlError) throw err;
         lastError = err instanceof Error ? err.message : 'Webhook ulanish xatosi';
         if (attempt < maxAttempts) {
           await new Promise((r) => setTimeout(r, 3000 * attempt));
