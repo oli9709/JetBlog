@@ -46,6 +46,14 @@ const STEPS: { num: string; title: string; desc: string }[] = [
   { num: '7', title: 'Ulanishni sinab ko\'ring',         desc: 'Quyidagi "Test so\'rov" tugmasi bilan tekshiring' },
 ];
 
+/** Serverdagi bilan bir xil imzo: sha256=HMAC-SHA256(body, secret) */
+async function signBody(body: string, secret: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(body)));
+  return 'sha256=' + Array.from(mac).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function AIBuilderPrompt({ userId, webhookUrl, secretKey: secretKeyProp }: AIBuilderPromptProps) {
@@ -166,6 +174,7 @@ export function AIBuilderPrompt({ userId, webhookUrl, secretKey: secretKeyProp }
         headers: {
           'Content-Type':         'application/json',
           'X-JetBlog-Webhook-Id': webhook.id,
+          'X-JetBlog-Signature':  await signBody(body, webhook.secret_key),
         },
         body,
       });

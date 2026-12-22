@@ -60,35 +60,41 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Webhook faol emas' }, { status: 403 });
     }
 
-    // 3. HMAC-SHA256 imzo tekshirish
-    if (signature) {
-      const expected = crypto
-        .createHmac('sha256', webhook.secret_key)
-        .update(rawBody)
-        .digest('hex');
+    // 3. HMAC-SHA256 imzo tekshirish — majburiy. Webhook ID maxfiy emas, shuning uchun
+    // imzosiz so'rov hech qachon qabul qilinmaydi.
+    if (!signature) {
+      console.error('[webhook/receive] 401 missing signature', {
+        webhookId,
+        siteId: webhook.site_id,
+      });
+      return NextResponse.json({ error: 'Missing signature' }, { status: 401 });
+    }
+    const expected = crypto
+      .createHmac('sha256', webhook.secret_key)
+      .update(rawBody)
+      .digest('hex');
 
-      const sigHex = signature.replace(/^sha256=/, '');
+    const sigHex = signature.replace(/^sha256=/, '');
 
-      // timingSafeEqual bir xil uzunlikdagi bufferlar talab qiladi
-      // noto'g'ri hex bo'lsa 401 qaytarish
-      let isValid = false;
-      try {
-        const sigBuf      = Buffer.from(sigHex, 'hex');
-        const expectedBuf = Buffer.from(expected, 'hex');
-        isValid = sigBuf.length === expectedBuf.length &&
-          crypto.timingSafeEqual(sigBuf, expectedBuf);
-      } catch {
-        isValid = false;
-      }
+    // timingSafeEqual bir xil uzunlikdagi bufferlar talab qiladi
+    // noto'g'ri hex bo'lsa 401 qaytarish
+    let isValid = false;
+    try {
+      const sigBuf      = Buffer.from(sigHex, 'hex');
+      const expectedBuf = Buffer.from(expected, 'hex');
+      isValid = sigBuf.length === expectedBuf.length &&
+        crypto.timingSafeEqual(sigBuf, expectedBuf);
+    } catch {
+      isValid = false;
+    }
 
-      if (!isValid) {
-        console.error('[webhook/receive] 401 invalid signature', {
-          webhookId,
-          siteId: webhook.site_id,
-          providedLen: signature.length,
-        });
-        return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
-      }
+    if (!isValid) {
+      console.error('[webhook/receive] 401 invalid signature', {
+        webhookId,
+        siteId: webhook.site_id,
+        providedLen: signature.length,
+      });
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
     }
 
     // 4. Payload parse

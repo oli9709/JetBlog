@@ -241,6 +241,7 @@ export async function POST(req: Request) {
     headers: {
       'Content-Type': 'application/json',
       'X-JetBlog-Webhook-Id': '${webhookId}',
+      'X-JetBlog-Signature': sig,
     },
     body: rawBody,
   });
