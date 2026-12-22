@@ -10,6 +10,7 @@ import { sendWebhook } from '@/lib/API/Services/webhook/send';
 import { withRateLimit } from '@/lib/withRateLimit';
 import { rateLimiters } from '@/lib/ratelimit';
 import { captureGenerationError } from '@/lib/monitoring';
+import { reserveCredit, refundCredit } from '@/lib/API/Services/credits';
 
 /**
  * POST /api/generate
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest) {
     let keyword = '';
     let creditsRemaining = 0;
     let articleId: string | null = null;
+    // true = kredit olingan, lekin maqola hali saqlanmagan → xatoda qaytariladi
+    let creditReserved = false;
 
     try {
       const supabase = await SupabaseServerClient();
@@ -56,7 +59,7 @@ export async function POST(req: NextRequest) {
       }
       const siteData = siteRes.data;
 
-      // 3. Kredit tekshirish
+      // 3. Profil (kredit qoldig'i faqat monitoring konteksti uchun)
       const { data: profile, error: profileErr } = await supabase
         .from('profiles')
         .select('credits_remaining')
@@ -67,21 +70,12 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Profil ma'lumotlari topilmadi!" }, { status: 404 });
       }
 
-      const credits = profile.credits_remaining ?? 0;
-      creditsRemaining = credits;
+      creditsRemaining = profile.credits_remaining ?? 0;
 
-      if (credits < 1) {
+      // 4. Kreditni atomik band qilish (parallel so'rovlar bitta kreditni ikki marta ishlata olmaydi)
+      creditReserved = await reserveCredit(userId);
+      if (!creditReserved) {
         return NextResponse.json({ error: 'Yetarli kredit mavjud emas!' }, { status: 403 });
-      }
-
-      // 4. Kredit kamaytirish
-      try {
-        await supabase
-          .from('profiles')
-          .update({ credits_remaining: credits - 1 })
-          .eq('id', userId);
-      } catch (err) {
-        console.warn('Failed to deduct credits:', err);
       }
 
       // 5. Placeholder article — status: 'queued'. articleId shu yerda qaytariladi.
@@ -96,6 +90,8 @@ export async function POST(req: NextRequest) {
       } as any);
 
       if (placeholderRes.error || !placeholderRes.data) {
+        creditReserved = false;
+        await refundCredit(userId);
         return NextResponse.json({ error: 'Maqola yaratishda xatolik yuz berdi!' }, { status: 500 });
       }
 
@@ -184,6 +180,8 @@ export async function POST(req: NextRequest) {
       if (finalErr || !finalArticle) {
         throw new Error('Maqolani finallashtrishda xatolik yuz berdi!');
       }
+      // Maqola saqlandi — bundan keyingi xatolar kreditni qaytarmaydi
+      creditReserved = false;
 
       // 10. Kalit so'z holatini 'completed' ga o'zgartirish
       try {
@@ -226,6 +224,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, articleId, article: finalArticle });
     } catch (error: unknown) {
       console.error('Generate Route Global Error:', error);
+
+      if (creditReserved) {
+        creditReserved = false;
+        await refundCredit(userId);
+      }
 
       // Status: failed
       if (articleId) {
